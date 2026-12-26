@@ -25,6 +25,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
+    "deartex": "^0.1.0",
     "next": "^16.4.2",
     "next-auth": "^4.24.15",
     "openai": "^7.38.0",
