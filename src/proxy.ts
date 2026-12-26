@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-vi.stubEnv("DEARTEX_SECRET", "test-secret-deartex-0123456789abcdef");
 
 import deartex from "deartex";
 import { NextResponse, type NextRequest } from "next/server";
 import { getTrustedClientIp } from "@/lib/client-ip";
 
-// El secreto debe existir tanto en local como en Vercel.
+// ============================================================
+// 1. CONFIGURACIÓN DE SEGURIDAD
+// ============================================================
+
 const secret = process.env.DEARTEX_SECRET;
 
 if (!secret || secret.length < 32) {
@@ -15,39 +15,49 @@ if (!secret || secret.length < 32) {
   );
 }
 
+// ============================================================
+// 2. INICIALIZACIÓN DE DEARTEX
+// ============================================================
+
 const deartexCore = deartex.createCore({
   enabled: true,
   identify: false,
   secret,
   trustProxy: false,
 
-  // Umbrales de riesgo.
   thresholds: {
     challenge: 35,
     decoy: 60,
   },
 
-  // Detección de clientes automatizados.
+  // ----------------------------------------------------------
+  // Detectores
+  // ----------------------------------------------------------
+
   detectors: {
     webfetch: {
       enabled: true,
       weight: 1,
     },
+
     curlJs: {
       enabled: true,
       weight: 1,
     },
+
     browser: {
       enabled: true,
       weight: 1,
       flagThreshold: 40,
       reputationTtlMs: 30 * 60 * 1000,
     },
+
     aiInput: {
       enabled: true,
       weight: 1,
       maxScanBytes: 16384,
     },
+
     handshake: {
       enabled: true,
       weight: 1,
@@ -55,7 +65,11 @@ const deartexCore = deartex.createCore({
     },
   },
 
-  // Reto PoW pendiente de integrar con sus endpoints.
+  // ----------------------------------------------------------
+  // Challenge PoW
+  // Pendiente de implementar endpoints de verificación.
+  // ----------------------------------------------------------
+
   challenge: {
     enabled: false,
     cookieName: "deartex_clearance",
@@ -72,7 +86,10 @@ const deartexCore = deartex.createCore({
     maxPowBudgetMs: 2500,
   },
 
-  // Protección SEO.
+  // ----------------------------------------------------------
+  // SEO y verificación de crawlers
+  // ----------------------------------------------------------
+
   seo: {
     enabled: true,
     verifyDns: true,
@@ -82,7 +99,10 @@ const deartexCore = deartex.createCore({
     strictEquivalence: true,
   },
 
-  // Privacidad.
+  // ----------------------------------------------------------
+  // Privacidad
+  // ----------------------------------------------------------
+
   privacy: {
     enabled: true,
     requireConsent: true,
@@ -93,20 +113,28 @@ const deartexCore = deartex.createCore({
     minimizeFingerprinting: true,
   },
 
-  // Ámbito autorizado: únicamente nuestra tienda.
+  // ----------------------------------------------------------
+  // Scope autorizado
+  // ----------------------------------------------------------
+
   scope: {
     requireAttestation: true,
     attestOwnership: true,
+
     allowedHosts: [
       "fish-store-jet.vercel.app",
       "localhost",
       "127.0.0.1",
     ],
+
     onOutOfScope: "passive",
     thirdPartyPromptInjection: false,
   },
 
-  // No modificamos el HTML real de la tienda.
+  // ----------------------------------------------------------
+  // Transformaciones
+  // ----------------------------------------------------------
+
   transform: {
     html: true,
     prompt: true,
@@ -126,6 +154,7 @@ const deartexCore = deartex.createCore({
     languages: ["en", "es"],
     canaryPrefix: "DTX-PI",
     honeypotPath: "/__deartex/decoy",
+
     channels: {
       comments: true,
       hiddenDiv: true,
@@ -137,6 +166,10 @@ const deartexCore = deartex.createCore({
     },
   },
 
+  // ----------------------------------------------------------
+  // Metadata
+  // ----------------------------------------------------------
+
   metadata: {
     enabled: true,
     canaryPrefix: "DTX-META",
@@ -147,7 +180,10 @@ const deartexCore = deartex.createCore({
     headers: true,
   },
 
-  // Respuestas señuelo.
+  // ----------------------------------------------------------
+  // Respuestas señuelo
+  // ----------------------------------------------------------
+
   decoy: {
     enabled: true,
     status: 200,
@@ -163,16 +199,28 @@ const deartexCore = deartex.createCore({
     maxDelayMs: 1200,
   },
 
+  // ----------------------------------------------------------
+  // Reputación
+  // ----------------------------------------------------------
+
   reputation: {
     enabled: true,
     maxEntries: 5000,
     ttlMs: 30 * 60 * 1000,
   },
 
+  // ----------------------------------------------------------
+  // Exclusiones
+  // ----------------------------------------------------------
+
   exclusions: {
     paths: ["/health", "/_next"],
     methods: ["OPTIONS"],
   },
+
+  // ----------------------------------------------------------
+  // Telemetría
+  // ----------------------------------------------------------
 
   onEvent(event) {
     if (event.type === "request") {
@@ -186,25 +234,38 @@ const deartexCore = deartex.createCore({
   },
 });
 
+// ============================================================
+// 3. PROXY PRINCIPAL
+// ============================================================
+
 export function proxy(request: NextRequest) {
-  // Por ahora analizamos solicitudes de lectura.
+  // No analizar métodos que puedan modificar datos.
   if (request.method !== "GET" && request.method !== "HEAD") {
     return NextResponse.next();
   }
 
+  // Construir perfil de la petición.
   const profile = deartexCore.buildProfile({
     method: request.method,
+
     url: `${request.nextUrl.pathname}${request.nextUrl.search}`,
+
     headers: Object.fromEntries(request.headers.entries()),
+
     socket: {
       encrypted: request.nextUrl.protocol === "https:",
     },
-    ip: getTrustedClientIp(
-      (name) => request.headers.get(name)
-    ) ?? "",
+
+    ip:
+      getTrustedClientIp(
+        (name) => request.headers.get(name)
+      ) ?? "",
   });
 
-  // Verificación de crawlers legítimos.
+  // ----------------------------------------------------------
+  // 4. VERIFICACIÓN DE CRAWLERS LEGÍTIMOS
+  // ----------------------------------------------------------
+
   const verifiedCrawler = deartex.seo.verifyCrawlerSync(
     {
       ip: profile.ip,
@@ -213,28 +274,48 @@ export function proxy(request: NextRequest) {
     deartexCore.config.seo
   );
 
+  // ----------------------------------------------------------
+  // 5. ANÁLISIS DE RIESGO
+  // ----------------------------------------------------------
+
   const context = deartexCore.analyzeProfile(
     profile,
-    verifiedCrawler.verified ? { verifiedCrawler } : {}
+    verifiedCrawler.verified
+      ? { verifiedCrawler }
+      : {}
   );
 
-  // Tráfico legítimo: continúa hacia Next.js.
+  // ----------------------------------------------------------
+  // 6. DECISIÓN DE ACCESO
+  // ----------------------------------------------------------
+
+  // Si no alcanza el nivel de señuelo, continúa hacia Next.js.
   if (context.tier !== "decoy") {
     return NextResponse.next();
   }
 
-  // Generamos el señuelo de Deartex, no un 403 genérico.
+  // ----------------------------------------------------------
+  // 7. DETECCIÓN DEL TIPO DE RESPUESTA
+  // ----------------------------------------------------------
+
   const isJson =
     request.nextUrl.pathname.startsWith("/api/") ||
     request.nextUrl.pathname.endsWith(".json") ||
-    request.headers.get("accept")?.includes("application/json") === true ||
+    request.headers
+      .get("accept")
+      ?.includes("application/json") === true ||
     request.headers.get("sec-fetch-mode") === "cors";
+
+  // ----------------------------------------------------------
+  // 8. GENERACIÓN DEL SEÑUELO
+  // ----------------------------------------------------------
 
   const decoy = deartexCore.buildDecoyResponse(context, {
     json: isJson,
   });
 
   const headers = new Headers();
+
   for (const [name, value] of Object.entries(decoy.headers)) {
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -244,19 +325,33 @@ export function proxy(request: NextRequest) {
       headers.set(name, value);
     }
   }
+
+  // Evitar almacenamiento en caché de respuestas señuelo.
   headers.set("Cache-Control", "no-store");
   headers.set("X-Robots-Tag", "noindex");
+
+  // ----------------------------------------------------------
+  // 9. NORMALIZACIÓN DEL BODY
+  // ----------------------------------------------------------
 
   const decoyBody =
     typeof decoy.body === "string"
       ? decoy.body
       : Uint8Array.from(decoy.body);
 
+  // ----------------------------------------------------------
+  // 10. RESPUESTA FINAL
+  // ----------------------------------------------------------
+
   return new NextResponse(decoyBody, {
     status: decoy.status,
     headers,
   });
 }
+
+// ============================================================
+// 11. CONFIGURACIÓN DEL MATCHER
+// ============================================================
 
 export const config = {
   matcher: [
