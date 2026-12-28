@@ -60,7 +60,7 @@ const deartexCore = deartex.createCore({
     },
 
     handshake: {
-      enabled: true,
+      enabled: false,
       weight: 1,
       trustHeaders: false,
     },
@@ -262,6 +262,8 @@ export async function proxy(request: NextRequest) {
         (name) => request.headers.get(name)
       ) ?? "",
   });
+  // Next.js Proxy does not expose the original wire header order or TLS handshake.
+  profile.headerOrder = [];
 
   // ----------------------------------------------------------
   // 4. VERIFICACIÓN DE CRAWLERS LEGÍTIMOS
@@ -302,6 +304,12 @@ export async function proxy(request: NextRequest) {
   if (context.tier !== "decoy") {
     return NextResponse.next();
   }
+
+  console.warn("[Deartex] Request diverted to decoy:", {
+    score: context.analysis.score,
+    path: profile.path,
+    reasons: context.analysis.reasons,
+  });
 
   // ----------------------------------------------------------
   // 7. DETECCIÓN DEL TIPO DE RESPUESTA

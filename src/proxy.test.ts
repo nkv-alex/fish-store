@@ -58,6 +58,22 @@ describe("Deartex proxy", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("does not mistake normalized browser headers for a bad wire order", async () => {
+    const response = await proxy(
+      request(BROWSER_UA, "/", "GET", {
+        "sec-ch-ua": '"Chromium";v="131", "Google Chrome";v="131", "Not_A Brand";v="24"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Linux"',
+        "accept-encoding": "gzip, deflate, br",
+        "sec-fetch-site": "none",
+        "sec-fetch-user": "?1",
+      }),
+    );
+
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(findDeartexConnection).not.toHaveBeenCalled();
+  });
+
   it("does not inspect non-read requests", async () => {
     const response = await proxy(request(GPTBOT_UA, "/", "POST"));
     expect(response.headers.get("x-middleware-next")).toBe("1");
