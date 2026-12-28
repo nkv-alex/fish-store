@@ -2,6 +2,7 @@
 import deartex from "deartex";
 import { NextResponse, type NextRequest } from "next/server";
 import { getTrustedClientIp } from "@/lib/client-ip";
+import { getPrisma } from "@/lib/prisma";
 
 // ============================================================
 // 1. CONFIGURACIÓN DE SEGURIDAD
@@ -238,7 +239,7 @@ const deartexCore = deartex.createCore({
 // 3. PROXY PRINCIPAL
 // ============================================================
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // No analizar métodos que puedan modificar datos.
   if (request.method !== "GET" && request.method !== "HEAD") {
     return NextResponse.next();
@@ -278,12 +279,20 @@ export function proxy(request: NextRequest) {
   // 5. ANÁLISIS DE RIESGO
   // ----------------------------------------------------------
 
-  const context = deartexCore.analyzeProfile(
-    profile,
-    verifiedCrawler.verified
-      ? { verifiedCrawler }
-      : {}
-  );
+  const isAllowlisted = !verifiedCrawler.verified && profile.ip
+    ? Boolean(
+        (
+          await getPrisma().deartexConnection.findUnique({
+            where: { ip: profile.ip },
+            select: { isActive: true },
+          })
+        )?.isActive,
+      )
+    : false;
+  const context = deartexCore.analyzeProfile(profile, {
+    ...(verifiedCrawler.verified ? { verifiedCrawler } : {}),
+    databaseAllowlisted: isAllowlisted,
+  });
 
   // ----------------------------------------------------------
   // 6. DECISIÓN DE ACCESO

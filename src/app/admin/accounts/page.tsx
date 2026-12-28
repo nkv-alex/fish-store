@@ -34,7 +34,10 @@ export default async function AdminAccountsPage() {
             <h1>Cuentas.</h1>
             <p>Busca cuentas, administra los permisos y controla el acceso.</p>
           </div>
-          <Link className="admin-back-link" href="/account">Volver a mi cuenta</Link>
+          <div className="admin-heading-links">
+            <Link className="admin-back-link" href="/admin/deartex">Conexiones Deartex</Link>
+            <Link className="admin-back-link" href="/account">Volver a mi cuenta</Link>
+          </div>
         </div>
         <AdminAccounts adminId={session.user.id} />
       </main>

@@ -109,6 +109,7 @@ La página de retorno del navegador mejora la experiencia, pero no sustituye la 
 | `/account/settings` | Perfil, contraseña y cierre de cuenta. |
 | `/orders` | Historial del usuario autenticado. |
 | `/admin/accounts` | Gestión de cuentas para administradores. |
+| `/admin/deartex` | Gestión de direcciones IP permitidas por Deartex para administradores. |
 | `/order/success` | Confirmación verificada de un pago. |
 | `/order/cancelled` | Retorno informativo de un checkout cancelado. |
 | `/privacy`, `/cookies`, `/terms` | Información legal y configuración de consentimiento. |
@@ -124,6 +125,7 @@ La página de retorno del navegador mejora la experiencia, pero no sustituye la 
 | `POST /api/checkout` | Crear pedido pendiente y sesión de Stripe Checkout. |
 | `POST /api/webhooks/stripe` | Validar eventos firmados y reflejar pagos completados. |
 | `GET, PATCH /api/admin/users` | Buscar/paginar cuentas y cambiar su rol o estado; requiere administrador. |
+| `GET, POST, PATCH, DELETE /api/admin/deartex-connections` | Consultar, permitir, desactivar o eliminar direcciones IP de Deartex; requiere administrador. |
 | `POST /api/metrics` | Incrementar métricas agregadas solo con consentimiento válido. |
 | `POST /api/chat` | Enviar una conversación validada al proveedor configurado, con límite por cliente. |
 | `/api/auth/[...nextauth]` | Flujos de autenticación de NextAuth. |
@@ -143,6 +145,7 @@ Definido en [`prisma/schema.prisma`](./prisma/schema.prisma) y versionado en [`p
 | `OrderItem` | Cantidad y copia del precio unitario en el momento de la compra. |
 | `DailyPageMetric` | Contador por fecha y ruta, sin identidad de visitante. |
 | `RateLimitBucket` | Contador temporal por identificador seudonimizado para limitar login y chat entre instancias. |
+| `DeartexConnection` | Direcciones IP permitidas por Deartex, con etiqueta y estado para administrar el acceso. |
 
 Los estados de pedido son `PENDING`, `PAID` y `CANCELLED`; los roles son `USER` y `ADMIN`. Los pedidos pueden conservarse al eliminar una cuenta, desvinculándolos y sustituyendo los datos de correo según la lógica de cierre de cuenta.
 
@@ -241,6 +244,8 @@ La plantilla es [`.env.example`](./.env.example). No subas `.env`, claves ni cad
 | `DEPLOYMENT_VERSION` | Identificador de compilación/versión usado por la imagen. |
 
 `VERCEL_URL` se utiliza como alternativa para detectar la URL desplegada cuando no se ha configurado una URL pública explícita. Configura `NEXT_PUBLIC_APP_URL` y `NEXTAUTH_URL` de forma coherente en producción; Stripe no debe recibir una dirección localhost para una tienda pública.
+
+Deartex permite conexiones por IP exacta. Para que la lista funcione, activa `TRUST_PROXY_IP_HEADERS=true` únicamente detrás de un proxy confiable que sobrescriba `X-Real-IP` o `X-Forwarded-For`; sin una IP de cliente confiable, Deartex no consulta la lista. Añade y administra las IP permitidas en `/admin/deartex`.
 
 ### Habilitar Google OAuth
 
